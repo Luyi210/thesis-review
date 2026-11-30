@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { FullReport } from '../src/components/FullReport';
 import { MarginNotes } from '../src/components/MarginNotes';
 import { spanOffsets, wordRunOffsets } from '../src/components/wordRanges';
 import { DEFAULT_SETTINGS } from '../src/domain/config';
@@ -57,4 +58,16 @@ it('runs the complete demonstration through the normal thesis rules', async () =
   })) {
     expect(byId.get(id)?.items.filter(item => item.status === 'fail'), id).toHaveLength(count);
   }
+});
+
+it('shows only enabled rules in the report overview and preserves their audit statuses', () => {
+  const disabledRules = ['FMT-FONT'];
+  const checked = auditDocument(doc, 'predefense', 'thesis', pack, { ...DEFAULT_SETTINGS, disabledRules });
+  const count = checked.checks.filter(check => !disabledRules.includes(check.rule.id) && check.status !== 'not_applicable').length;
+  const html = renderToStaticMarkup(createElement(FullReport, { report: checked, disabledRules, onSelect: () => {} }));
+  expect(html).toContain(`全部适用 (${count})`);
+  expect(html).toContain('栏目与篇幅');
+  expect(html).toContain('正文为小四号字');
+  expect(html).toContain('明确不符');
+  expect(html).not.toContain('正文中文字体为宋体');
 });

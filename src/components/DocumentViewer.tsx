@@ -306,16 +306,18 @@ export function DocumentViewer({ buffer, report, selected, focusLocation, shortc
   return <div className="viewer-shell">
     <div className="viewer-toolbar">
       <div title={previewHint} className="viewer-title-group"><FileText size={14}/><span>{isPdf ? 'PDF 原页' : 'Word 预览'}</span><span className="viewer-local-pill">本机解析 · 未上传</span></div>
-      <div className="viewer-controls">{isPdf && <>
-        <button aria-label="上一页" title="上一页" disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={16}/></button>
+      {isPdf && <div className="viewer-controls" role="group" aria-label="PDF 翻页">
+        <button type="button" aria-label="上一页" title="上一页" disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft size={16}/></button>
         <span>{page} / {report.document.pageCount}</span>
-        <button aria-label="下一页" title="下一页" disabled={page >= (report.document.pageCount || 1)} onClick={() => setPage(p => p + 1)}><ChevronRight size={16}/></button><i/>
-      </>}
-        <button aria-label="缩小" title="缩小 (⌘/Ctrl -)" disabled={zoom <= .4} onClick={() => changeZoom(-.1)}><Minus size={15}/></button>
-        <button type="button" className="zoom-reset" title="重置为 100% (⌘/Ctrl 0)" onClick={resetZoom}>{Math.round(zoom * 100)}%</button>
-        <button aria-label="放大" title="放大 (⌘/Ctrl +)" disabled={zoom >= 2} onClick={() => changeZoom(.1)}><Plus size={15}/></button>
-        <button className="fit-width" title="适应阅读宽度" onClick={() => { fitAutomatically.current = true; fitWidth(); }}>适应宽度</button>
-      </div>
+        <button type="button" aria-label="下一页" title="下一页" disabled={page >= (report.document.pageCount || 1)} onClick={() => setPage(p => p + 1)}><ChevronRight size={16}/></button>
+      </div>}
+    </div>
+    <div className="floating-zoom-bar" role="group" aria-label="页面缩放控制">
+      <button type="button" aria-label="缩小" title="缩小 (⌘/Ctrl -)" disabled={zoom <= .4} onClick={() => changeZoom(-.1)}><Minus size={14}/></button>
+      <button type="button" className="zoom-reset" title="重置为 100% (⌘/Ctrl 0)" onClick={resetZoom}>{Math.round(zoom * 100)}%</button>
+      <button type="button" aria-label="放大" title="放大 (⌘/Ctrl +)" disabled={zoom >= 2} onClick={() => changeZoom(.1)}><Plus size={14}/></button>
+      <i aria-hidden="true"/>
+      <button type="button" className="fit-width" aria-label="适应宽度" title="适应阅读宽度" onClick={() => { fitAutomatically.current = true; fitWidth(); }}>适宽</button>
     </div>
     {layout?.floatingLayoutUncertain && <div className="mapping-note" role="status">
       含复杂浮动图，预览位置可能不同。核对图文排版时请查看 Word/WPS 原稿或上传导出的 PDF。

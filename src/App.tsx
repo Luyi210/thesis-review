@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
-import { AlertCircle, ArrowRight, BookOpen, CircleHelp, Download, FileText, GitCompare, History, Info, Keyboard, LoaderCircle, MoreHorizontal, Printer, RefreshCw, Settings as SettingsIcon, Upload, X } from 'lucide-react';
+import { AlertCircle, ArrowRight, BarChart3, BookOpen, CircleHelp, Download, FileText, GitCompare, History, Info, Keyboard, LayoutGrid, LoaderCircle, MessageSquarePlus, MessageSquareText, MoreHorizontal, Printer, RefreshCw, Settings as SettingsIcon, Upload, X } from 'lucide-react';
 import { Configuration } from './components/Configuration';
 import { GettingStarted } from './components/GettingStarted';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
@@ -26,7 +26,7 @@ import { BrowserModel, probeWebGPU, type Capability, type ModelEvidence, type Mo
 import { collegeModel } from './model/college';
 import { downloadJson, isEditingControl, publicAsset } from './utils';
 
-const UTILITY_TITLES = { records: '完整检查记录', coverage: '图表与公式', versions: '版本对比', feedback: '教师反馈' } as const;
+const UTILITY_TITLES = { records: '合规总览', coverage: '图表与公式', versions: '版本对比', feedback: '教师反馈' } as const;
 type Panel = 'notes' | 'updates' | keyof typeof UTILITY_TITLES;
 const GUIDE_SEEN_KEY = 'thesis-guide-seen-v1';
 const KEYBOARD_PANELS: Partial<Record<string, Panel>> = {
@@ -135,6 +135,7 @@ export default function App() {
   const toolsButton = useRef<HTMLButtonElement>(null);
   const drawerClose = useRef<HTMLButtonElement>(null);
   const layout = useRef<HTMLElement>(null);
+  const findingsPanel = useRef<HTMLElement>(null);
   const selectionKey = [data?.report.id, panel, selected?.id, selected?.item].join('/');
   const leader = useMarginLeader(layout, selectionKey);
   const generating = modelState.phase === 'generating';
@@ -197,9 +198,10 @@ export default function App() {
     e.preventDefault();
     setResizing(true);
     const rect = container.getBoundingClientRect();
+    const panelRight = findingsPanel.current?.getBoundingClientRect().right ?? rect.right;
     const move = (ev: PointerEvent) => {
-      const maxW = Math.min(620, Math.max(340, Math.floor(rect.width * 0.56)));
-      const next = Math.round(Math.max(310, Math.min(maxW, rect.right - ev.clientX)));
+      const maxW = Math.min(620, Math.max(340, Math.floor((panelRight - rect.left) * 0.56)));
+      const next = Math.round(Math.max(310, Math.min(maxW, panelRight - ev.clientX)));
       setSideWidth(next);
     };
     const up = () => {
@@ -479,15 +481,20 @@ export default function App() {
     }, `审核记录_${file?.name || '材料'}.json`);
   }
 
-  const applicableCount = useMemo(
-    () => data ? data.report.checks.filter(c => c.status !== 'not_applicable').length : 0,
-    [data],
-  );
+  const reviewDisabledRules = currentVersion?.settings.disabledRules ?? settings.disabledRules;
+  const applicableCount = data?.report.checks.filter(c => c.status !== 'not_applicable' && !reviewDisabledRules.includes(c.rule.id)).length ?? 0;
   const objectCount = data?.report.document.objects.length ?? 0;
   const scopeGroups = buildScopeGroups(pack, stage, kind, settings.disabledRules);
   const scopeCount = scopeGroups.reduce((total, group) => total + group.total, 0);
   const showSideTabs = Boolean(data || versions.length);
   const panelTitle = panel === 'notes' ? '页边批注' : panel === 'updates' ? '更新记录' : UTILITY_TITLES[panel];
+  const railPanels = [
+    { id: 'notes', label: '批注', title: '页边批注 (1)', Icon: MessageSquareText, disabled: false, count: 0 },
+    { id: 'records', label: '总览', title: '合规总览与全部记录 (2)', Icon: LayoutGrid, disabled: !data, count: applicableCount },
+    { id: 'coverage', label: '图表', title: '图表与公式覆盖 (3)', Icon: BarChart3, disabled: !data, count: objectCount },
+    { id: 'versions', label: '对比', title: '版本对比 (4)', Icon: GitCompare, disabled: !versions.length, count: versions.length > 1 ? versions.length : 0 },
+    { id: 'feedback', label: '反馈', title: '教师反馈 (5)', Icon: MessageSquarePlus, disabled: !versions.length, count: 0 },
+  ] as const;
 
   return <TeacherFeedbackProvider><div className="app-shell margin-app">
     <header className="review-masthead">
@@ -522,6 +529,9 @@ export default function App() {
         <input ref={fileInput} type="file" accept=".pdf,.docx" hidden disabled={locked} onChange={e => {
           const f = e.target.files?.[0]; if (f) void inspect(f); e.target.value = '';
         }}/>
+        {data && <button type="button" className="report-action" aria-label="打印 PDF 报告" title="打印或导出审阅摘要 PDF (⌘/Ctrl P)" disabled={locked} onClick={printReport}>
+          <Printer size={14} aria-hidden="true"/><span>打印 PDF 报告</span>
+        </button>}
         {file && <button type="button" className="upload-action" title="重新上传原稿 (⌘/Ctrl O)" disabled={locked} onClick={() => fileInput.current?.click()}>
           <Upload size={14}/><span>重新上传</span>
         </button>}
@@ -685,21 +695,7 @@ export default function App() {
           }}
         />
 
-        <aside className="findings-panel margin-panel" aria-label={panelTitle}>
-          {showSideTabs && <nav className="side-tabs" aria-label="审阅视图切换">
-            <button type="button" className={panel === 'notes' ? 'active' : ''} onClick={() => showPanel('notes')}>批注</button>
-            <button type="button" className={panel === 'records' ? 'active' : ''} disabled={!data} onClick={() => showPanel('records')}>
-              记录{applicableCount > 0 && <span className="tab-count">{applicableCount}</span>}
-            </button>
-            <button type="button" className={panel === 'coverage' ? 'active' : ''} disabled={!data} onClick={() => showPanel('coverage')}>
-              图表{objectCount > 0 && <span className="tab-count">{objectCount}</span>}
-            </button>
-            <button type="button" className={panel === 'versions' ? 'active' : ''} disabled={!versions.length} onClick={() => showPanel('versions')}>
-              对比{versions.length > 1 && <span className="tab-count">{versions.length}</span>}
-            </button>
-            <button type="button" className={panel === 'feedback' ? 'active' : ''} disabled={!versions.length} onClick={() => showPanel('feedback')}>反馈</button>
-          </nav>}
-
+        <aside className="findings-panel margin-panel" aria-label={panelTitle} ref={findingsPanel}>
           {panel === 'notes' ? (
             <MarginNotes report={data?.report ?? null} selected={selected} onSelect={select} controls={explanationControls}/>
           ) : (
@@ -712,12 +708,35 @@ export default function App() {
                 {panel === 'versions' && <VersionsPanel key={currentVersion?.result.report.id} versions={versions} current={currentVersion} baseline={baseline} onBaseline={setBaselineId} onView={viewVersion} locked={locked} onSelect={select}/>}
                 {panel === 'coverage' && data && <CoveragePanel report={data.report} onLocate={setFocusLocation}/>}
                 {panel === 'feedback' && <FeedbackPanel key={data?.report.id || 'history'} report={data?.report ?? null} onSelect={select}/>}
-                {panel === 'records' && data && <FullReport report={data.report} onSelect={select}/>}
+                {panel === 'records' && data && <FullReport key={data.report.id} report={data.report} disabledRules={reviewDisabledRules} onSelect={select}/>}
                 {panel === 'updates' && <ReleaseNotes/>}
               </div>
             </section>
           )}
         </aside>
+
+        <nav className="app-rail" aria-label="主功能导航">
+          <div className="rail-group">
+            {railPanels.map(({ id, label, title, Icon, disabled, count }) => (
+              <button key={id} type="button" title={title} className={panel === id ? 'active' : ''}
+                aria-pressed={panel === id} disabled={disabled} onClick={() => showPanel(id)}>
+                <Icon size={18} aria-hidden="true"/><span>{label}</span>
+                {count > 0 && <span className="rail-badge" aria-hidden="true">{count}</span>}
+              </button>
+            ))}
+            <a href={publicAsset('rules/guide.pdf')} target="_blank" rel="noreferrer" title="查看《学院撰写指南》原文 (PDF)">
+              <BookOpen size={18} aria-hidden="true"/><span>指南</span>
+            </a>
+          </div>
+          <div className="rail-group rail-bottom">
+            <button type="button" title="键盘快捷键 (?)" onClick={openShortcuts}>
+              <Keyboard size={17} aria-hidden="true"/><span>快捷键</span>
+            </button>
+            <button type="button" title="引擎与规则设置" disabled={locked} onClick={() => setConfigOpen(true)}>
+              <SettingsIcon size={17} aria-hidden="true"/><span>设置</span>
+            </button>
+          </div>
+        </nav>
 
         <svg className="margin-leader" aria-hidden="true" focusable="false">
           <path ref={leader.path} fill="none" stroke="currentColor" strokeWidth="1.2" vectorEffect="non-scaling-stroke"/>
